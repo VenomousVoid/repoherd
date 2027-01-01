@@ -48,6 +48,41 @@ export function describe(a: PlannedAction): string {
   }
 }
 
+export async function executeAction(a: PlannedAction, writer: Writer): Promise<void> {
+  switch (a.type) {
+    case "comment":
+      await writer.comment(a.issue, a.body);
+      break;
+    case "upsertComment":
+      if (a.commentId) await writer.updateComment(a.commentId, a.body);
+      else await writer.comment(a.issue, a.body);
+      break;
+    case "unassign":
+      await writer.unassign(a.issue, a.login);
+      break;
+    case "addLabel":
+      await writer.addLabel(a.issue, a.label);
+      break;
+    case "removeLabel":
+      await writer.removeLabel(a.issue, a.label);
+      break;
+    case "status":
+      await writer.setStatus(a.sha, a.state, a.description, a.context);
+      break;
+    case "requestReview":
+      await writer.requestReviewers(a.issue, [a.login]);
+      break;
+    case "assign": {
+      const assignees = await writer.assign(a.issue, a.login);
+      if (!assignees.some((l) => l.toLowerCase() === a.login.toLowerCase())) {
+        throw new Error(
+          `GitHub did not assign @${a.login} to #${a.issue}. On private repos only collaborators can be assigned.`,
+        );
+      }
+    }
+  }
+}
+
 /**
  * Perform planned actions in order. In shadow mode nothing is written; the plan is reported.
  * Stops at the first failure so a confirmation comment never follows a failed assignment.
@@ -63,39 +98,6 @@ export async function execute(
     await report(actions.map((a) => `would ${describe(a)}`));
     return;
   }
-  for (const a of actions) {
-    switch (a.type) {
-      case "comment":
-        await writer.comment(a.issue, a.body);
-        break;
-      case "upsertComment":
-        if (a.commentId) await writer.updateComment(a.commentId, a.body);
-        else await writer.comment(a.issue, a.body);
-        break;
-      case "unassign":
-        await writer.unassign(a.issue, a.login);
-        break;
-      case "addLabel":
-        await writer.addLabel(a.issue, a.label);
-        break;
-      case "removeLabel":
-        await writer.removeLabel(a.issue, a.label);
-        break;
-      case "status":
-        await writer.setStatus(a.sha, a.state, a.description, a.context);
-        break;
-      case "requestReview":
-        await writer.requestReviewers(a.issue, [a.login]);
-        break;
-      case "assign": {
-        const assignees = await writer.assign(a.issue, a.login);
-        if (!assignees.some((l) => l.toLowerCase() === a.login.toLowerCase())) {
-          throw new Error(
-            `GitHub did not assign @${a.login} to #${a.issue}. On private repos only collaborators can be assigned.`,
-          );
-        }
-      }
-    }
-  }
+  for (const a of actions) await executeAction(a, writer);
   await report(actions.map(describe));
 }
