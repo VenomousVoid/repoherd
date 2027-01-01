@@ -58,7 +58,7 @@ conflicts:
 
 ## Autocomplete in your editor
 
-Add this as the first line of `.github/repoherd.yml`:
+`repoherd init` adds this as the first line of newly created `.github/repoherd.yml` files:
 
 ```yaml
 # yaml-language-server: $schema=https://raw.githubusercontent.com/Viranshul-P/repoherd/main/schema.json
