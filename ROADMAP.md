@@ -67,8 +67,7 @@ Keep the repository tidy.
 - ✅ One-command install with `repoherd init`, autocomplete in editors, example configs
 - ✅ Tests on Linux, Windows and macOS
 - Easier setup: docs site ([#16](https://github.com/Viranshul-P/repoherd/issues/16)), settings for your program in one command ([#150](https://github.com/Viranshul-P/repoherd/issues/150))
-- ✅ One failing feature doesn't stop the others
-- Safer changes: test the finished program from start to finish ([#146](https://github.com/Viranshul-P/repoherd/issues/146))
+- ✅ One failing feature doesn't stop the others, and a test runs the finished program from start to finish
 - Programs such as Social Winter of Code: ✅ ready-made settings for SWoC, copy labels on merge ([#22](https://github.com/Viranshul-P/repoherd/issues/22)), setup guide ([#7](https://github.com/Viranshul-P/repoherd/issues/7))
 
 ## What comes first
