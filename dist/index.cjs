@@ -42757,7 +42757,7 @@ function _check(fn, params) {
   return ch;
 }
 // @__NO_SIDE_EFFECTS__
-function describe2(description) {
+function describe(description) {
   const ch = new $ZodCheck({ check: "describe" });
   ch._zod.onattach = [
     (inst) => {
@@ -44517,7 +44517,7 @@ __export(core_exports2, {
   createToJSONSchemaMethod: () => createToJSONSchemaMethod,
   decode: () => decode,
   decodeAsync: () => decodeAsync,
-  describe: () => describe2,
+  describe: () => describe,
   encode: () => encode,
   encodeAsync: () => encodeAsync,
   extractDefs: () => extractDefs,
@@ -44810,7 +44810,7 @@ __export(schemas_exports2, {
   currencyCode: () => currencyCode2,
   custom: () => custom,
   date: () => date2,
-  describe: () => describe3,
+  describe: () => describe2,
   discriminatedUnion: () => discriminatedUnion,
   e164: () => e1642,
   email: () => email2,
@@ -45383,7 +45383,7 @@ function preprocess(fn, schema) {
     out: schema
   });
 }
-var ZodType, _ZodString, ZodString, ZodStringFormat, ZodISODateTime, ZodISODate, ZodISOTime, ZodISODuration, ZodEmail, ZodGUID, ZodUUID, ZodURL, ZodEmoji, ZodNanoID, ZodCUID, ZodCUID2, ZodULID, ZodXID, ZodKSUID, ZodIPv4, ZodMAC, ZodIPv6, ZodCIDRv4, ZodCIDRv6, ZodBase64, ZodBase64URL, ZodE164, ZodCreditCard, ZodIBAN, ZodJWT, ZodCustomStringFormat, ZodNumber, ZodNumberFormat, ZodBoolean, ZodBigInt, ZodBigIntFormat, ZodSymbol, ZodUndefined, ZodNull, ZodAny, ZodUnknown, ZodNever, ZodVoid, ZodDate, ZodArray, ZodObject, ZodUnion, ZodXor, ZodDiscriminatedUnion, ZodIntersection, ZodTuple, ZodRecord, ZodMap, ZodSet, ZodEnum, ZodLiteral, ZodFile, ZodTransform, ZodOptional, ZodExactOptional, ZodNullable, ZodDefault, ZodPrefault, ZodNonOptional, ZodSuccess, ZodCatch, ZodNaN, ZodPipe, ZodCodec, ZodPreprocess, ZodReadonly, ZodTemplateLiteral, ZodLazy, ZodPromise, ZodFunction, ZodCustom, describe3, meta2, ZodInstanceOf, stringbool;
+var ZodType, _ZodString, ZodString, ZodStringFormat, ZodISODateTime, ZodISODate, ZodISOTime, ZodISODuration, ZodEmail, ZodGUID, ZodUUID, ZodURL, ZodEmoji, ZodNanoID, ZodCUID, ZodCUID2, ZodULID, ZodXID, ZodKSUID, ZodIPv4, ZodMAC, ZodIPv6, ZodCIDRv4, ZodCIDRv6, ZodBase64, ZodBase64URL, ZodE164, ZodCreditCard, ZodIBAN, ZodJWT, ZodCustomStringFormat, ZodNumber, ZodNumberFormat, ZodBoolean, ZodBigInt, ZodBigIntFormat, ZodSymbol, ZodUndefined, ZodNull, ZodAny, ZodUnknown, ZodNever, ZodVoid, ZodDate, ZodArray, ZodObject, ZodUnion, ZodXor, ZodDiscriminatedUnion, ZodIntersection, ZodTuple, ZodRecord, ZodMap, ZodSet, ZodEnum, ZodLiteral, ZodFile, ZodTransform, ZodOptional, ZodExactOptional, ZodNullable, ZodDefault, ZodPrefault, ZodNonOptional, ZodSuccess, ZodCatch, ZodNaN, ZodPipe, ZodCodec, ZodPreprocess, ZodReadonly, ZodTemplateLiteral, ZodLazy, ZodPromise, ZodFunction, ZodCustom, describe2, meta2, ZodInstanceOf, stringbool;
 var init_schemas2 = __esm({
   "node_modules/zod/v4/classic/schemas.js"() {
     init_core2();
@@ -46351,7 +46351,7 @@ var init_schemas2 = __esm({
       ZodType.init(inst, def);
       inst._zod.processJSONSchema = (ctx, json2, params) => customProcessor(inst, ctx, json2, params);
     });
-    describe3 = describe2;
+    describe2 = describe;
     meta2 = meta;
     ZodInstanceOf = /* @__PURE__ */ $constructor("ZodInstanceOf", (inst, def) => {
       ZodCustom.init(inst, def);
@@ -47541,7 +47541,7 @@ __export(external_exports, {
   decode: () => decode2,
   decodeAsync: () => decodeAsync2,
   deepPartial: () => deepPartial,
-  describe: () => describe3,
+  describe: () => describe2,
   discriminatedUnion: () => discriminatedUnion,
   e164: () => e1642,
   email: () => email2,
@@ -53366,71 +53366,6 @@ function getOctokit(token, options, ...additionalPlugins) {
   return new GitHubWithPlugins(getOctokitOptions(token, options));
 }
 
-// src/actions.ts
-var firstLine = (s) => s.split("\n").find((l) => l.trim()) ?? "";
-function describe(a) {
-  switch (a.type) {
-    case "comment":
-      return `comment on #${a.issue}: ${firstLine(a.body)}`;
-    case "upsertComment":
-      return `${a.commentId ? "update the summary comment" : "post a summary comment"} on #${a.issue}: ${firstLine(a.body)}`;
-    case "assign":
-      return `assign @${a.login} to #${a.issue}`;
-    case "unassign":
-      return `unassign @${a.login} from #${a.issue}`;
-    case "addLabel":
-      return `add label "${a.label}" to #${a.issue}`;
-    case "removeLabel":
-      return `remove label "${a.label}" from #${a.issue}`;
-    case "status":
-      return `set status ${a.context} = ${a.state} on ${a.sha.slice(0, 7)}: ${a.description}`;
-    case "requestReview":
-      return `request review from @${a.login} on #${a.issue}`;
-  }
-}
-async function execute(actions, mode, writer, report) {
-  if (mode === "off" || actions.length === 0) return;
-  if (mode === "shadow") {
-    await report(actions.map((a) => `would ${describe(a)}`));
-    return;
-  }
-  for (const a of actions) {
-    switch (a.type) {
-      case "comment":
-        await writer.comment(a.issue, a.body);
-        break;
-      case "upsertComment":
-        if (a.commentId) await writer.updateComment(a.commentId, a.body);
-        else await writer.comment(a.issue, a.body);
-        break;
-      case "unassign":
-        await writer.unassign(a.issue, a.login);
-        break;
-      case "addLabel":
-        await writer.addLabel(a.issue, a.label);
-        break;
-      case "removeLabel":
-        await writer.removeLabel(a.issue, a.label);
-        break;
-      case "status":
-        await writer.setStatus(a.sha, a.state, a.description, a.context);
-        break;
-      case "requestReview":
-        await writer.requestReviewers(a.issue, [a.login]);
-        break;
-      case "assign": {
-        const assignees = await writer.assign(a.issue, a.login);
-        if (!assignees.some((l) => l.toLowerCase() === a.login.toLowerCase())) {
-          throw new Error(
-            `GitHub did not assign @${a.login} to #${a.issue}. On private repos only collaborators can be assigned.`
-          );
-        }
-      }
-    }
-  }
-  await report(actions.map(describe));
-}
-
 // src/main.ts
 init_config();
 
@@ -53763,33 +53698,6 @@ ${MARKER}` });
   return actions;
 }
 
-// src/features/conflicts.ts
-init_messages();
-var label = "needs-rebase";
-var marker = "<!-- repoherd:conflicts -->";
-async function runConflicts(event, config2, reader) {
-  if (event.kind !== "schedule" || !config2.conflicts.enabled) return [];
-  const actions = [];
-  for (const pr of await reader.openPullRequests()) {
-    if (pr.isDraft || pr.authorIsBot) continue;
-    const issue3 = pr.number;
-    const labeled = pr.labels.some((name) => name.toLowerCase() === label);
-    if (pr.mergeable === "MERGEABLE" && labeled) actions.push({ type: "removeLabel", issue: issue3, label });
-    if (pr.mergeable !== "CONFLICTING") continue;
-    if (!labeled) actions.push({ type: "addLabel", issue: issue3, label });
-    if (await reader.findBotComment(issue3, marker) === null) {
-      actions.push({
-        type: "comment",
-        issue: issue3,
-        body: `${messages.conflict(pr.repositoryUrl, pr.baseRefName)}
-
-${marker}`
-      });
-    }
-  }
-  return actions;
-}
-
 // src/classify.ts
 var KINDS = ["sensitive", "code", "tests", "docs"];
 var DEPENDENCY_FILES = /* @__PURE__ */ new Set([
@@ -53848,6 +53756,33 @@ async function runKindLabels(event, config2, reader) {
     label: label2
   }));
   if (!current.includes(wanted)) actions.push({ type: "addLabel", issue: number4, label: wanted });
+  return actions;
+}
+
+// src/features/conflicts.ts
+init_messages();
+var label = "needs-rebase";
+var marker = "<!-- repoherd:conflicts -->";
+async function runConflicts(event, config2, reader) {
+  if (event.kind !== "schedule" || !config2.conflicts.enabled) return [];
+  const actions = [];
+  for (const pr of await reader.openPullRequests()) {
+    if (pr.isDraft || pr.authorIsBot) continue;
+    const issue3 = pr.number;
+    const labeled = pr.labels.some((name) => name.toLowerCase() === label);
+    if (pr.mergeable === "MERGEABLE" && labeled) actions.push({ type: "removeLabel", issue: issue3, label });
+    if (pr.mergeable !== "CONFLICTING") continue;
+    if (!labeled) actions.push({ type: "addLabel", issue: issue3, label });
+    if (await reader.findBotComment(issue3, marker) === null) {
+      actions.push({
+        type: "comment",
+        issue: issue3,
+        body: `${messages.conflict(pr.repositoryUrl, pr.baseRefName)}
+
+${marker}`
+      });
+    }
+  }
   return actions;
 }
 
@@ -54009,6 +53944,98 @@ ${staleReminderMarker(login)}`
   return actions;
 }
 
+// src/actions.ts
+var firstLine = (s) => s.split("\n").find((l) => l.trim()) ?? "";
+function describe3(a) {
+  switch (a.type) {
+    case "comment":
+      return `comment on #${a.issue}: ${firstLine(a.body)}`;
+    case "upsertComment":
+      return `${a.commentId ? "update the summary comment" : "post a summary comment"} on #${a.issue}: ${firstLine(a.body)}`;
+    case "assign":
+      return `assign @${a.login} to #${a.issue}`;
+    case "unassign":
+      return `unassign @${a.login} from #${a.issue}`;
+    case "addLabel":
+      return `add label "${a.label}" to #${a.issue}`;
+    case "removeLabel":
+      return `remove label "${a.label}" from #${a.issue}`;
+    case "status":
+      return `set status ${a.context} = ${a.state} on ${a.sha.slice(0, 7)}: ${a.description}`;
+    case "requestReview":
+      return `request review from @${a.login} on #${a.issue}`;
+  }
+}
+async function executeAction(a, writer) {
+  switch (a.type) {
+    case "comment":
+      await writer.comment(a.issue, a.body);
+      break;
+    case "upsertComment":
+      if (a.commentId) await writer.updateComment(a.commentId, a.body);
+      else await writer.comment(a.issue, a.body);
+      break;
+    case "unassign":
+      await writer.unassign(a.issue, a.login);
+      break;
+    case "addLabel":
+      await writer.addLabel(a.issue, a.label);
+      break;
+    case "removeLabel":
+      await writer.removeLabel(a.issue, a.label);
+      break;
+    case "status":
+      await writer.setStatus(a.sha, a.state, a.description, a.context);
+      break;
+    case "requestReview":
+      await writer.requestReviewers(a.issue, [a.login]);
+      break;
+    case "assign": {
+      const assignees = await writer.assign(a.issue, a.login);
+      if (!assignees.some((l) => l.toLowerCase() === a.login.toLowerCase())) {
+        throw new Error(
+          `GitHub did not assign @${a.login} to #${a.issue}. On private repos only collaborators can be assigned.`
+        );
+      }
+    }
+  }
+}
+
+// src/feature-runner.ts
+var errorMessage = (error63) => error63 instanceof Error ? error63.message : String(error63);
+async function reportFeatureRun(result, report, setFailed2) {
+  const lines = [...result.lines, ...result.errors.map((error63) => `ERROR: ${error63}`)];
+  if (lines.length > 0) await report(lines);
+  if (result.errors.length > 0) setFailed2(result.errors.join("\n"));
+}
+async function runFeatures(features, mode, writer) {
+  const result = { lines: [], errors: [] };
+  if (mode === "off") return result;
+  for (const feature of features) {
+    let actions;
+    try {
+      actions = await feature.plan();
+    } catch (error63) {
+      result.errors.push(`${feature.name}: planning failed: ${errorMessage(error63)}`);
+      continue;
+    }
+    if (mode === "shadow") {
+      result.lines.push(...actions.map((action) => `would ${describe3(action)}`));
+      continue;
+    }
+    for (const action of actions) {
+      try {
+        await executeAction(action, writer);
+        result.lines.push(describe3(action));
+      } catch (error63) {
+        result.errors.push(`${feature.name}: ${describe3(action)} failed: ${errorMessage(error63)}`);
+        break;
+      }
+    }
+  }
+  return result;
+}
+
 // src/main.ts
 init_github();
 async function main() {
@@ -54038,22 +54065,30 @@ async function main() {
   const config2 = await loadConfig(event, configPath, gh);
   info(`repoherd: mode=${config2.mode}, event=${event.kind}`);
   if (config2.mode === "off") return;
-  const actions = [
-    ...await runClaims(event, config2, gh),
-    ...await runChecks(event, config2, gh, configPath),
-    ...await runPrSize(event, config2, gh),
-    ...await runNeedsInfo(event, config2, gh),
-    ...await runThanks(event, config2, gh),
-    ...await runKindLabels(event, config2, gh),
-    ...await runPathLabels(event, config2, gh),
-    ...await runConflicts(event, config2, gh),
-    ...await runStaleClaims(event, config2, gh),
-    // Last: GitHub errors if a requested reviewer lacks repo access, and execute stops at the first failure.
-    ...await runReviewers(event, config2, gh)
-  ];
-  await execute(actions, config2.mode, gh, async (lines) => {
-    lines.forEach((l) => info(l));
-    await summary.addHeading(config2.mode === "shadow" ? "RepoHerd (shadow mode: nothing was changed)" : "RepoHerd").addList(lines).write();
-  });
+  const result = await runFeatures(
+    [
+      { name: "claims", plan: () => runClaims(event, config2, gh) },
+      { name: "checks", plan: () => runChecks(event, config2, gh, configPath) },
+      { name: "pr-size", plan: () => runPrSize(event, config2, gh) },
+      { name: "needs-info", plan: () => runNeedsInfo(event, config2, gh) },
+      { name: "thanks", plan: () => runThanks(event, config2, gh) },
+      { name: "kind-labels", plan: () => runKindLabels(event, config2, gh) },
+      { name: "path-labels", plan: () => runPathLabels(event, config2, gh) },
+      { name: "conflicts", plan: () => runConflicts(event, config2, gh) },
+      { name: "stale-claims", plan: () => runStaleClaims(event, config2, gh) },
+      // Last: GitHub can reject reviewers who lack repository access.
+      { name: "reviewers", plan: () => runReviewers(event, config2, gh) }
+    ],
+    config2.mode,
+    gh
+  );
+  await reportFeatureRun(
+    result,
+    async (lines) => {
+      lines.forEach((line) => info(line));
+      await summary.addHeading(config2.mode === "shadow" ? "RepoHerd (shadow mode: nothing was changed)" : "RepoHerd").addList(lines).write();
+    },
+    setFailed
+  );
 }
 main().catch((e) => setFailed(e instanceof Error ? e.message : String(e)));
