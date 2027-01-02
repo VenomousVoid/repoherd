@@ -11,6 +11,7 @@ import { maxChangedLines } from "./max-changed-lines.js";
 import { targetBranch } from "./target-branch.js";
 import { titleLength } from "./title-length.js";
 import { workInProgress } from "./work-in-progress.js";
+import { configValid } from "./config-valid.js";
 import type { Check } from "./types.js";
 
 /**
@@ -31,4 +32,5 @@ export const CHECKS: Check<any>[] = [
   blockedFiles,
   titleLength,
   workInProgress,
+  configValid,
 ];

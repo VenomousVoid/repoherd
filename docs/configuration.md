@@ -122,6 +122,7 @@ RepoHerd runs every enabled check and sets one status, `repoherd/checks`. If som
 | `title_length`       | The trimmed title meets the minimum length.                                                                                          | `enabled`, `min_length` (positive integer, default 10)               | off     |
 | `work_in_progress`   | Fails while the title contains WIP or do not merge.                                                                                  | `enabled`                                                            | off     |
 | `conventional_title` | The title has an allowed type and a non-empty subject.                                                                               | `enabled`, `types`                                                   | off     |
+| `config_valid`       | Validates changes to RepoHerd's own configuration file at the pull request's head commit.                                            | `enabled`                                                            | on      |
 
 Enable `conventional_title` to require titles like `fix: handle empty input` or `feat(api)!: remove legacy routes`.
 The scope in parentheses and the breaking change marker (`!`) are both optional. Include a space after the colon.

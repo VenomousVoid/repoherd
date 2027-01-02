@@ -67,6 +67,9 @@ describe("parseConfig", () => {
           enabled: false,
           types: ["feat", "fix", "docs", "test", "refactor", "perf", "build", "ci", "chore", "style", "revert"],
         },
+        config_valid: {
+          enabled: true,
+        },
       },
       pr_size: {
         enabled: false,

@@ -47,7 +47,7 @@ async function main(): Promise<void> {
 
   const actions = [
     ...(await runClaims(event, config, gh)),
-    ...(await runChecks(event, config, gh)),
+    ...(await runChecks(event, config, gh, configPath)),
     ...(await runPrSize(event, config, gh)),
     ...(await runNeedsInfo(event, config, gh)),
     ...(await runThanks(event, config, gh)),

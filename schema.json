@@ -143,6 +143,12 @@
           "type": "object",
           "properties": { "enabled": { "default": false, "type": "boolean" } },
           "additionalProperties": false
+        },
+        "config_valid": {
+          "default": {},
+          "type": "object",
+          "properties": { "enabled": { "default": true, "type": "boolean" } },
+          "additionalProperties": false
         }
       },
       "additionalProperties": false
