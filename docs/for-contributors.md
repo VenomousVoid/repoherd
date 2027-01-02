@@ -75,6 +75,10 @@ The title is too short. Press **Edit** next to it and say what your change does.
 
 The title says that the work isn't finished, for example with `WIP` or `do not merge`. Remove that from the title when it's ready for review. Until then, you can change the pull request to a draft.
 
+### Conventional title (`conventional_title`)
+
+The title doesn't start with one of the types the project allows. Press **Edit** next to it and write it like `fix: handle empty input`. The comment shows an example made from your own title.
+
 ## Do I need to ask for another check?
 
 No. RepoHerd updates its existing comment when you push a commit or edit the pull request description.

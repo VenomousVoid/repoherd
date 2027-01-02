@@ -1,3 +1,4 @@
+import { conventionalTitle } from "./conventional-title.js";
 import { duplicatePr } from "./duplicate-pr.js";
 import { authorAssigned } from "./author-assigned.js";
 import { blockedFiles } from "./blocked-files.js";
@@ -18,6 +19,7 @@ import type { Check } from "./types.js";
  */
 export const CHECKS: Check<any>[] = [
   linkedIssue,
+  conventionalTitle,
   signedOff,
   maxOpenPrs,
   sourceBranch,
