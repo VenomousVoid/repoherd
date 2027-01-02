@@ -83,6 +83,10 @@ The title doesn't start with one of the types the project allows. Press **Edit**
 
 You changed RepoHerd's own settings file, and there is a mistake in it. The comment says which option is wrong. Fix it in the file, commit and push. All options are in [configuration.md](configuration.md).
 
+### Restricted paths (`restricted_paths`)
+
+You changed a file that the project protects from first-time contributors. Put the files named in the comment back to how they are on the target branch, commit and push. If the change is needed, ask a maintainer. If the comment says the list of files couldn't be verified, ask a maintainer to take a look.
+
 ## Do I need to ask for another check?
 
 No. RepoHerd updates its existing comment when you push a commit or edit the pull request description.

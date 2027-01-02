@@ -31,6 +31,9 @@ checks:
     enabled: true # default false
   author_assigned:
     enabled: false # default false
+  restricted_paths:
+    enabled: false
+    paths: [".github/", "dist/"]
   blocked_files:
     enabled: true # default false
     paths: [dist/, package-lock.json]
@@ -123,6 +126,7 @@ RepoHerd runs every enabled check and sets one status, `repoherd/checks`. If som
 | `work_in_progress`   | Fails while the title contains WIP or do not merge.                                                                                  | `enabled`                                                            | off     |
 | `conventional_title` | The title has an allowed type and a non-empty subject.                                                                               | `enabled`, `types`                                                   | off     |
 | `config_valid`       | Validates changes to RepoHerd's own configuration file at the pull request's head commit.                                            | `enabled`                                                            | on      |
+| `restricted_paths`   | First-time contributors avoid restricted files.                                                                                      | `enabled`, `paths`                                                   | off     |
 
 Enable `conventional_title` to require titles like `fix: handle empty input` or `feat(api)!: remove legacy routes`.
 The scope in parentheses and the breaking change marker (`!`) are both optional. Include a space after the colon.
@@ -173,6 +177,17 @@ thank_first_merge:
 ```
 
 Your workflow must include `closed` in the `pull_request_target` types.
+
+### Restricted paths
+
+Enable `checks.restricted_paths` to check pull requests from authors GitHub
+classifies as `FIRST_TIMER`, `FIRST_TIME_CONTRIBUTOR` or `NONE`. The default
+paths are `.github/` and `dist/`. The same exact file and folder rules as
+`blocked_files` apply to both names of a renamed file. Use `blocked_files`
+for restrictions that apply to everyone.
+
+GitHub returns at most 3,000 files. If the list is incomplete or the event
+has no file count, the check fails and asks for maintainer review.
 
 ### Blocked files
 
