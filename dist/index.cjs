@@ -51795,6 +51795,7 @@ ${welcomeMessage}` : ""),
   openPrCount: (count, max) => `Open pull requests: ${count} of ${max} allowed.`,
   tooManyOpenPrs: (numbers, max) => `Your open pull requests (${list(numbers)}) exceed the limit of ${max}. Please finish one first.`,
   titleLengthOk: () => "Title looks good.",
+  workInProgress: "This pull request is marked as work in progress. Remove it from the title when it is ready for review, or change the pull request to a draft while you finish it.",
   titleTooShort: (min) => `Please describe the change in a title of at least ${min} character${min === 1 ? "" : "s"}.`,
   linkedIssueFound: (issues) => `Closes ${list(issues)}.`,
   linkedIssueMissing: () => "No linked issue. Add `Closes #123` (with the real issue number) to the pull request description.",
@@ -52020,6 +52021,17 @@ var titleLength = defineCheck({
   }
 });
 
+// src/checks/work-in-progress.ts
+var workInProgress = defineCheck({
+  id: "work_in_progress",
+  title: "Work in progress",
+  config: external_exports.strictObject({ enabled: external_exports.boolean().default(false) }),
+  async run(pr) {
+    const marked = /(?<![\w-])(wip|do not merge)(?![\w-])/i.test(pr.title);
+    return marked ? { passed: false, message: messages.workInProgress } : { passed: true, message: "Title does not say work in progress." };
+  }
+});
+
 // src/checks/index.ts
 var CHECKS = [
   linkedIssue,
@@ -52032,7 +52044,8 @@ var CHECKS = [
   maxChangedLines,
   targetBranch,
   blockedFiles,
-  titleLength
+  titleLength,
+  workInProgress
 ];
 
 // src/presets/swoc.ts
