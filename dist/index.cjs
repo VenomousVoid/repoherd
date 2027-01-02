@@ -47804,6 +47804,14 @@ ${welcomeMessage}` : ""),
       maxChangedLinesTooMany: (changed, max) => `This pull request changes ${changed} lines, over the limit of ${max}. Please split it into smaller pull requests.`,
       targetBranchOk: (branch) => `Targets \`${branch}\`.`,
       targetBranchWrong: (allowed) => `Target branch must be ${allowed.map((b) => `\`${b}\``).join(", ")}. Click Edit next to the title, then choose the base branch.`,
+      restrictedPathsExempt: () => "This check only applies to first-time contributors.",
+      restrictedPathsOk: () => "No restricted files changed.",
+      incompletePaths: () => "Could not verify the complete list of changed files. Ask a maintainer to review this pull request.",
+      restrictedPathsFound: (files) => {
+        const shown = files.slice(0, 5).map(code).join(", ");
+        const remaining = files.length > 5 ? ` and ${files.length - 5} more` : "";
+        return `Restricted files changed: ${shown}${remaining}. Remove those changes or ask a maintainer for help.`;
+      },
       blockedFilesOk: () => "No blocked files changed.",
       blockedFilesFound: (files) => {
         const shown = files.slice(0, 5).map(code).join(", ");
@@ -47912,7 +47920,285 @@ var init_author_assigned = __esm({
   }
 });
 
+// src/github.ts
+var incompleteFileList, OctokitGitHub;
+var init_github = __esm({
+  "src/github.ts"() {
+    "use strict";
+    init_messages();
+    incompleteFileList = new Error(messages.incompletePaths());
+    OctokitGitHub = class {
+      constructor(octokit, owner, repo) {
+        this.octokit = octokit;
+        this.owner = owner;
+        this.repo = repo;
+      }
+      octokit;
+      owner;
+      repo;
+      get r() {
+        return { owner: this.owner, repo: this.repo };
+      }
+      async defaultBranch() {
+        const { data } = await this.octokit.rest.repos.get(this.r);
+        if (!data.default_branch) throw new Error(messages.missingDefaultBranch);
+        return data.default_branch;
+      }
+      async openPullRequests() {
+        const pulls = [];
+        let after = null;
+        do {
+          const data = await this.octokit.graphql(
+            `query($owner: String!, $repo: String!, $after: String) {
+          repository(owner: $owner, name: $repo) {
+            url
+            pullRequests(states: [OPEN], first: 50, after: $after, orderBy: {field: CREATED_AT, direction: ASC}) {
+              nodes {
+                number baseRefName isDraft mergeable
+                author { __typename }
+                labels(first: 100) { nodes { name } pageInfo { hasNextPage } }
+              }
+              pageInfo { hasNextPage endCursor }
+            }
+          }
+        }`,
+            { ...this.r, after }
+          );
+          for (const { author, labels, ...pr } of data.repository.pullRequests.nodes) {
+            pulls.push({
+              ...pr,
+              repositoryUrl: data.repository.url,
+              authorIsBot: author?.__typename === "Bot",
+              labels: labels.pageInfo.hasNextPage ? (await this.issue(pr.number)).labels : labels.nodes.map((l) => l.name)
+            });
+          }
+          const page = data.repository.pullRequests.pageInfo;
+          if (!page.hasNextPage) break;
+          if (!page.endCursor || page.endCursor === after) throw new Error(messages.missingPullCursor);
+          after = page.endCursor;
+        } while (after);
+        return pulls;
+      }
+      /** File text at `ref`, or null if it does not exist. */
+      async readFile(path, ref) {
+        try {
+          const { data } = await this.octokit.rest.repos.getContent({ ...this.r, path, ref });
+          if (Array.isArray(data) || data.type !== "file" || !("content" in data)) {
+            throw new Error(`${path} on ${ref} is not a file`);
+          }
+          return Buffer.from(data.content, "base64").toString("utf8");
+        } catch (e) {
+          if (e?.status === 404) return null;
+          throw e;
+        }
+      }
+      async issue(issue3) {
+        const { data } = await this.octokit.rest.issues.get({ ...this.r, issue_number: issue3 });
+        return {
+          state: data.state === "closed" ? "closed" : "open",
+          isPullRequest: Boolean(data.pull_request),
+          assignees: (data.assignees ?? []).map((a) => a.login),
+          labels: data.labels.map((l) => typeof l === "string" ? l : l.name ?? "")
+        };
+      }
+      async changedFiles(pr, expectedCount) {
+        const files = await this.octokit.paginate(this.octokit.rest.pulls.listFiles, {
+          ...this.r,
+          pull_number: pr,
+          per_page: 100
+        });
+        if (expectedCount !== void 0 && files.length !== expectedCount) throw incompleteFileList;
+        return [
+          ...new Set(
+            files.flatMap((file2) => file2.previous_filename ? [file2.filename, file2.previous_filename] : [file2.filename])
+          )
+        ];
+      }
+      async fileChanges(pr) {
+        const files = await this.octokit.paginate(this.octokit.rest.pulls.listFiles, {
+          ...this.r,
+          pull_number: pr,
+          per_page: 100
+        });
+        return files.map((file2) => ({ path: file2.filename, lines: file2.changes }));
+      }
+      async openIssuesAssignedTo(login) {
+        const items = await this.octokit.paginate(this.octokit.rest.issues.listForRepo, {
+          ...this.r,
+          assignee: login,
+          state: "open",
+          per_page: 100
+        });
+        return items.filter((i) => !i.pull_request).map((i) => i.number);
+      }
+      async openAssignedIssues() {
+        const items = await this.octokit.paginate(this.octokit.rest.issues.listForRepo, {
+          ...this.r,
+          state: "open",
+          per_page: 100
+        });
+        return items.filter((i) => !i.pull_request && (i.assignees?.length ?? 0) > 0).map((i) => ({
+          number: i.number,
+          assignees: (i.assignees ?? []).map((a) => a.login)
+        }));
+      }
+      async issueTimeline(issue3) {
+        const raw = await this.octokit.paginate(this.octokit.rest.issues.listEventsForTimeline, {
+          ...this.r,
+          issue_number: issue3,
+          per_page: 100
+        });
+        const events = [];
+        for (const item of raw) {
+          if (item.event === "assigned" && item.assignee?.login && typeof item.created_at === "string") {
+            events.push({
+              kind: "assigned",
+              assignee: String(item.assignee.login),
+              actorIsBot: item.actor?.type === "Bot",
+              createdAt: item.created_at
+            });
+          } else if (item.event === "commented" && typeof item.created_at === "string") {
+            const user = item.user ?? item.actor;
+            events.push({
+              kind: "commented",
+              author: String(user?.login ?? ""),
+              authorIsBot: user?.type === "Bot",
+              body: String(item.body ?? ""),
+              createdAt: item.created_at
+            });
+          }
+        }
+        return events;
+      }
+      async mergedPullRequestsBy(login) {
+        const { data } = await this.octokit.rest.search.issuesAndPullRequests({
+          q: `repo:${this.owner}/${this.repo} is:pr is:merged author:${login}`,
+          per_page: 2
+        });
+        return data.items.map((i) => i.number);
+      }
+      async pullRequestCommits(pr) {
+        const commits = await this.octokit.paginate(this.octokit.rest.pulls.listCommits, {
+          ...this.r,
+          pull_number: pr,
+          per_page: 100
+        });
+        return commits.map((c) => ({ sha: c.sha, message: c.commit.message, isMerge: c.parents.length > 1 }));
+      }
+      async openPullRequestsBy(login) {
+        const pulls = await this.octokit.paginate(this.octokit.rest.pulls.list, {
+          ...this.r,
+          state: "open",
+          per_page: 100
+        });
+        const author = login.toLowerCase();
+        return pulls.filter((p) => p.user?.login.toLowerCase() === author).map((p) => p.number);
+      }
+      async linkedIssues(pr) {
+        const data = await this.octokit.graphql(
+          `query($owner: String!, $repo: String!, $pr: Int!) {
+        repository(owner: $owner, name: $repo) {
+          pullRequest(number: $pr) {
+            closingIssuesReferences(first: 25) { nodes { number repository { nameWithOwner } } }
+          }
+        }
+      }`,
+          { owner: this.owner, repo: this.repo, pr }
+        );
+        const nodes = data.repository?.pullRequest?.closingIssuesReferences?.nodes ?? [];
+        const here = `${this.owner}/${this.repo}`.toLowerCase();
+        return nodes.filter((n) => n.repository.nameWithOwner.toLowerCase() === here).map((n) => n.number);
+      }
+      async openPullRequestsClosing(issue3) {
+        const data = await this.octokit.graphql(
+          `query($owner: String!, $repo: String!, $issue: Int!) {
+        repository(owner: $owner, name: $repo) {
+          issue(number: $issue) {
+            closedByPullRequestsReferences(first: 25, includeClosedPrs: false) {
+              nodes { number author { login } repository { nameWithOwner } }
+            }
+          }
+        }
+      }`,
+          { owner: this.owner, repo: this.repo, issue: issue3 }
+        );
+        const nodes = data.repository?.issue?.closedByPullRequestsReferences?.nodes ?? [];
+        const here = `${this.owner}/${this.repo}`.toLowerCase();
+        return nodes.filter((n) => n.repository.nameWithOwner.toLowerCase() === here).map((n) => ({ number: n.number, author: n.author?.login ?? "ghost" }));
+      }
+      async findBotComment(issue3, marker2) {
+        const comments = await this.octokit.paginate(this.octokit.rest.issues.listComments, {
+          ...this.r,
+          issue_number: issue3,
+          per_page: 100
+        });
+        const found = comments.find((c) => c.user?.type === "Bot" && c.body?.includes(marker2));
+        return found ? found.id : null;
+      }
+      async findOpenPullRequestByHead(headOwner, headBranch, headSha) {
+        const { data: pulls } = await this.octokit.rest.pulls.list({
+          ...this.r,
+          state: "open",
+          head: `${headOwner}:${headBranch}`,
+          per_page: 10
+        });
+        const match = pulls.find((p) => p.head.sha === headSha);
+        if (!match) return null;
+        const { data: full } = await this.octokit.rest.pulls.get({ ...this.r, pull_number: match.number });
+        return full.head.sha === headSha ? full : null;
+      }
+      async comment(issue3, body) {
+        await this.octokit.rest.issues.createComment({ ...this.r, issue_number: issue3, body });
+      }
+      async updateComment(id, body) {
+        await this.octokit.rest.issues.updateComment({ ...this.r, comment_id: id, body });
+      }
+      async setStatus(sha, state, description, context3) {
+        await this.octokit.rest.repos.createCommitStatus({
+          ...this.r,
+          sha,
+          state,
+          context: context3,
+          description: description.slice(0, 140)
+          // GitHub's limit
+        });
+      }
+      async addLabel(issue3, label2) {
+        await this.octokit.rest.issues.addLabels({ ...this.r, issue_number: issue3, labels: [label2] });
+      }
+      async removeLabel(issue3, label2) {
+        try {
+          await this.octokit.rest.issues.removeLabel({ ...this.r, issue_number: issue3, name: label2 });
+        } catch (e) {
+          if (e?.status !== 404) throw e;
+        }
+      }
+      async assign(issue3, login) {
+        const { data } = await this.octokit.rest.issues.addAssignees({
+          ...this.r,
+          issue_number: issue3,
+          assignees: [login]
+        });
+        return (data.assignees ?? []).map((a) => a.login);
+      }
+      async unassign(issue3, login) {
+        await this.octokit.rest.issues.removeAssignees({ ...this.r, issue_number: issue3, assignees: [login] });
+      }
+      async requestReviewers(pr, reviewers) {
+        await this.octokit.rest.pulls.requestReviewers({ ...this.r, pull_number: pr, reviewers });
+      }
+    };
+  }
+});
+
 // src/checks/blocked-files.ts
+function matchingPaths(files, paths) {
+  return [
+    ...new Set(
+      files.filter((file2) => paths.some((path) => path.endsWith("/") ? file2.startsWith(path) : file2 === path))
+    )
+  ];
+}
 var blockedFiles;
 var init_blocked_files = __esm({
   "src/checks/blocked-files.ts"() {
@@ -47929,14 +48215,46 @@ var init_blocked_files = __esm({
       }),
       async run(pr, config2, reader) {
         const files = await reader.changedFiles(pr.number);
-        const matches = [
-          ...new Set(
-            files.filter(
-              (file2) => config2.paths.some((path) => path.endsWith("/") ? file2.startsWith(path) : file2 === path)
-            )
-          )
-        ];
+        const matches = matchingPaths(files, config2.paths);
         return matches.length === 0 ? { passed: true, message: messages.blockedFilesOk() } : { passed: false, message: messages.blockedFilesFound(matches) };
+      }
+    });
+  }
+});
+
+// src/checks/restricted-paths.ts
+var restrictedPaths;
+var init_restricted_paths = __esm({
+  "src/checks/restricted-paths.ts"() {
+    "use strict";
+    init_zod();
+    init_github();
+    init_messages();
+    init_blocked_files();
+    init_types();
+    restrictedPaths = defineCheck({
+      id: "restricted_paths",
+      title: "Restricted paths",
+      config: external_exports.strictObject({
+        enabled: external_exports.boolean().default(false),
+        paths: external_exports.array(external_exports.string().min(1)).default([".github/", "dist/"])
+      }),
+      async run(pr, config2, reader) {
+        if (!["FIRST_TIMER", "FIRST_TIME_CONTRIBUTOR", "NONE"].includes(pr.authorAssociation)) {
+          return { passed: true, message: messages.restrictedPathsExempt() };
+        }
+        if (!config2.paths.length) return { passed: true, message: messages.restrictedPathsOk() };
+        if (pr.changedFileCount === null || pr.changedFileCount > 3e3) {
+          return { passed: false, message: messages.incompletePaths() };
+        }
+        try {
+          const files = await reader.changedFiles(pr.number, pr.changedFileCount);
+          const matches = matchingPaths(files, config2.paths);
+          return matches.length ? { passed: false, message: messages.restrictedPathsFound(matches) } : { passed: true, message: messages.restrictedPathsOk() };
+        } catch (error63) {
+          if (error63 !== incompleteFileList) throw error63;
+          return { passed: false, message: messages.incompletePaths() };
+        }
       }
     });
   }
@@ -48220,6 +48538,7 @@ var init_checks3 = __esm({
     init_conventional_title();
     init_duplicate_pr();
     init_author_assigned();
+    init_restricted_paths();
     init_blocked_files();
     init_linked_issue();
     init_signed_off();
@@ -48243,6 +48562,7 @@ var init_checks3 = __esm({
       maxChangedLines,
       targetBranch,
       blockedFiles,
+      restrictedPaths,
       titleLength,
       workInProgress,
       configValid
@@ -53135,6 +53455,8 @@ function mapPullRequest(base, action, pr) {
       headSha: String(pr.head?.sha ?? ""),
       headBranch: String(pr.head?.ref ?? ""),
       fromFork: pr.head?.repo == null || pr.head.repo.full_name !== pr.base?.repo?.full_name,
+      authorAssociation: String(pr.author_association ?? "NONE"),
+      changedFileCount: typeof pr.changed_files === "number" ? pr.changed_files : null,
       changedLines: Number(pr.additions ?? 0) + Number(pr.deletions ?? 0),
       baseBranch: String(pr.base?.ref ?? "")
     }
@@ -53687,270 +54009,8 @@ ${staleReminderMarker(login)}`
   return actions;
 }
 
-// src/github.ts
-init_messages();
-var OctokitGitHub = class {
-  constructor(octokit, owner, repo) {
-    this.octokit = octokit;
-    this.owner = owner;
-    this.repo = repo;
-  }
-  octokit;
-  owner;
-  repo;
-  get r() {
-    return { owner: this.owner, repo: this.repo };
-  }
-  async defaultBranch() {
-    const { data } = await this.octokit.rest.repos.get(this.r);
-    if (!data.default_branch) throw new Error(messages.missingDefaultBranch);
-    return data.default_branch;
-  }
-  async openPullRequests() {
-    const pulls = [];
-    let after = null;
-    do {
-      const data = await this.octokit.graphql(
-        `query($owner: String!, $repo: String!, $after: String) {
-          repository(owner: $owner, name: $repo) {
-            url
-            pullRequests(states: [OPEN], first: 50, after: $after, orderBy: {field: CREATED_AT, direction: ASC}) {
-              nodes {
-                number baseRefName isDraft mergeable
-                author { __typename }
-                labels(first: 100) { nodes { name } pageInfo { hasNextPage } }
-              }
-              pageInfo { hasNextPage endCursor }
-            }
-          }
-        }`,
-        { ...this.r, after }
-      );
-      for (const { author, labels, ...pr } of data.repository.pullRequests.nodes) {
-        pulls.push({
-          ...pr,
-          repositoryUrl: data.repository.url,
-          authorIsBot: author?.__typename === "Bot",
-          labels: labels.pageInfo.hasNextPage ? (await this.issue(pr.number)).labels : labels.nodes.map((l) => l.name)
-        });
-      }
-      const page = data.repository.pullRequests.pageInfo;
-      if (!page.hasNextPage) break;
-      if (!page.endCursor || page.endCursor === after) throw new Error(messages.missingPullCursor);
-      after = page.endCursor;
-    } while (after);
-    return pulls;
-  }
-  /** File text at `ref`, or null if it does not exist. */
-  async readFile(path, ref) {
-    try {
-      const { data } = await this.octokit.rest.repos.getContent({ ...this.r, path, ref });
-      if (Array.isArray(data) || data.type !== "file" || !("content" in data)) {
-        throw new Error(`${path} on ${ref} is not a file`);
-      }
-      return Buffer.from(data.content, "base64").toString("utf8");
-    } catch (e) {
-      if (e?.status === 404) return null;
-      throw e;
-    }
-  }
-  async issue(issue3) {
-    const { data } = await this.octokit.rest.issues.get({ ...this.r, issue_number: issue3 });
-    return {
-      state: data.state === "closed" ? "closed" : "open",
-      isPullRequest: Boolean(data.pull_request),
-      assignees: (data.assignees ?? []).map((a) => a.login),
-      labels: data.labels.map((l) => typeof l === "string" ? l : l.name ?? "")
-    };
-  }
-  async changedFiles(pr) {
-    const files = await this.octokit.paginate(this.octokit.rest.pulls.listFiles, {
-      ...this.r,
-      pull_number: pr,
-      per_page: 100
-    });
-    return [
-      ...new Set(
-        files.flatMap((file2) => file2.previous_filename ? [file2.filename, file2.previous_filename] : [file2.filename])
-      )
-    ];
-  }
-  async fileChanges(pr) {
-    const files = await this.octokit.paginate(this.octokit.rest.pulls.listFiles, {
-      ...this.r,
-      pull_number: pr,
-      per_page: 100
-    });
-    return files.map((file2) => ({ path: file2.filename, lines: file2.changes }));
-  }
-  async openIssuesAssignedTo(login) {
-    const items = await this.octokit.paginate(this.octokit.rest.issues.listForRepo, {
-      ...this.r,
-      assignee: login,
-      state: "open",
-      per_page: 100
-    });
-    return items.filter((i) => !i.pull_request).map((i) => i.number);
-  }
-  async openAssignedIssues() {
-    const items = await this.octokit.paginate(this.octokit.rest.issues.listForRepo, {
-      ...this.r,
-      state: "open",
-      per_page: 100
-    });
-    return items.filter((i) => !i.pull_request && (i.assignees?.length ?? 0) > 0).map((i) => ({
-      number: i.number,
-      assignees: (i.assignees ?? []).map((a) => a.login)
-    }));
-  }
-  async issueTimeline(issue3) {
-    const raw = await this.octokit.paginate(this.octokit.rest.issues.listEventsForTimeline, {
-      ...this.r,
-      issue_number: issue3,
-      per_page: 100
-    });
-    const events = [];
-    for (const item of raw) {
-      if (item.event === "assigned" && item.assignee?.login && typeof item.created_at === "string") {
-        events.push({
-          kind: "assigned",
-          assignee: String(item.assignee.login),
-          actorIsBot: item.actor?.type === "Bot",
-          createdAt: item.created_at
-        });
-      } else if (item.event === "commented" && typeof item.created_at === "string") {
-        const user = item.user ?? item.actor;
-        events.push({
-          kind: "commented",
-          author: String(user?.login ?? ""),
-          authorIsBot: user?.type === "Bot",
-          body: String(item.body ?? ""),
-          createdAt: item.created_at
-        });
-      }
-    }
-    return events;
-  }
-  async mergedPullRequestsBy(login) {
-    const { data } = await this.octokit.rest.search.issuesAndPullRequests({
-      q: `repo:${this.owner}/${this.repo} is:pr is:merged author:${login}`,
-      per_page: 2
-    });
-    return data.items.map((i) => i.number);
-  }
-  async pullRequestCommits(pr) {
-    const commits = await this.octokit.paginate(this.octokit.rest.pulls.listCommits, {
-      ...this.r,
-      pull_number: pr,
-      per_page: 100
-    });
-    return commits.map((c) => ({ sha: c.sha, message: c.commit.message, isMerge: c.parents.length > 1 }));
-  }
-  async openPullRequestsBy(login) {
-    const pulls = await this.octokit.paginate(this.octokit.rest.pulls.list, {
-      ...this.r,
-      state: "open",
-      per_page: 100
-    });
-    const author = login.toLowerCase();
-    return pulls.filter((p) => p.user?.login.toLowerCase() === author).map((p) => p.number);
-  }
-  async linkedIssues(pr) {
-    const data = await this.octokit.graphql(
-      `query($owner: String!, $repo: String!, $pr: Int!) {
-        repository(owner: $owner, name: $repo) {
-          pullRequest(number: $pr) {
-            closingIssuesReferences(first: 25) { nodes { number repository { nameWithOwner } } }
-          }
-        }
-      }`,
-      { owner: this.owner, repo: this.repo, pr }
-    );
-    const nodes = data.repository?.pullRequest?.closingIssuesReferences?.nodes ?? [];
-    const here = `${this.owner}/${this.repo}`.toLowerCase();
-    return nodes.filter((n) => n.repository.nameWithOwner.toLowerCase() === here).map((n) => n.number);
-  }
-  async openPullRequestsClosing(issue3) {
-    const data = await this.octokit.graphql(
-      `query($owner: String!, $repo: String!, $issue: Int!) {
-        repository(owner: $owner, name: $repo) {
-          issue(number: $issue) {
-            closedByPullRequestsReferences(first: 25, includeClosedPrs: false) {
-              nodes { number author { login } repository { nameWithOwner } }
-            }
-          }
-        }
-      }`,
-      { owner: this.owner, repo: this.repo, issue: issue3 }
-    );
-    const nodes = data.repository?.issue?.closedByPullRequestsReferences?.nodes ?? [];
-    const here = `${this.owner}/${this.repo}`.toLowerCase();
-    return nodes.filter((n) => n.repository.nameWithOwner.toLowerCase() === here).map((n) => ({ number: n.number, author: n.author?.login ?? "ghost" }));
-  }
-  async findBotComment(issue3, marker2) {
-    const comments = await this.octokit.paginate(this.octokit.rest.issues.listComments, {
-      ...this.r,
-      issue_number: issue3,
-      per_page: 100
-    });
-    const found = comments.find((c) => c.user?.type === "Bot" && c.body?.includes(marker2));
-    return found ? found.id : null;
-  }
-  async findOpenPullRequestByHead(headOwner, headBranch, headSha) {
-    const { data: pulls } = await this.octokit.rest.pulls.list({
-      ...this.r,
-      state: "open",
-      head: `${headOwner}:${headBranch}`,
-      per_page: 10
-    });
-    const match = pulls.find((p) => p.head.sha === headSha);
-    if (!match) return null;
-    const { data: full } = await this.octokit.rest.pulls.get({ ...this.r, pull_number: match.number });
-    return full.head.sha === headSha ? full : null;
-  }
-  async comment(issue3, body) {
-    await this.octokit.rest.issues.createComment({ ...this.r, issue_number: issue3, body });
-  }
-  async updateComment(id, body) {
-    await this.octokit.rest.issues.updateComment({ ...this.r, comment_id: id, body });
-  }
-  async setStatus(sha, state, description, context3) {
-    await this.octokit.rest.repos.createCommitStatus({
-      ...this.r,
-      sha,
-      state,
-      context: context3,
-      description: description.slice(0, 140)
-      // GitHub's limit
-    });
-  }
-  async addLabel(issue3, label2) {
-    await this.octokit.rest.issues.addLabels({ ...this.r, issue_number: issue3, labels: [label2] });
-  }
-  async removeLabel(issue3, label2) {
-    try {
-      await this.octokit.rest.issues.removeLabel({ ...this.r, issue_number: issue3, name: label2 });
-    } catch (e) {
-      if (e?.status !== 404) throw e;
-    }
-  }
-  async assign(issue3, login) {
-    const { data } = await this.octokit.rest.issues.addAssignees({
-      ...this.r,
-      issue_number: issue3,
-      assignees: [login]
-    });
-    return (data.assignees ?? []).map((a) => a.login);
-  }
-  async unassign(issue3, login) {
-    await this.octokit.rest.issues.removeAssignees({ ...this.r, issue_number: issue3, assignees: [login] });
-  }
-  async requestReviewers(pr, reviewers) {
-    await this.octokit.rest.pulls.requestReviewers({ ...this.r, pull_number: pr, reviewers });
-  }
-};
-
 // src/main.ts
+init_github();
 async function main() {
   const token = getInput("github-token", { required: true });
   const configPath = getInput("config-path") || ".github/repoherd.yml";
