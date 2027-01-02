@@ -51790,6 +51790,11 @@ ${welcomeMessage}` : ""),
   checksStatusSkippedBot: "Not checked: opened by a bot",
   checksStatusSkippedMaintainer: "Not checked: opened by a maintainer",
   checksStatusFailed: (failed) => `Failing: ${failed.join(", ")}`,
+  conventionalTitleOk: () => "The title follows Conventional Commits.",
+  conventionalTitleInvalid: (prefix, subject) => {
+    const example = `${prefix}: ${subject || "describe the change"}`;
+    return `Use a Conventional Commits title with a type and a subject. For example, ${code(example)}`;
+  },
   allSignedOff: () => "All non-merge commits are signed off.",
   missingSignOff: (ids) => `Missing sign-off on ${ids.join(", ")}. Use \`git rebase --signoff\` to add a \`Signed-off-by: Name <email>\` line to each commit.`,
   openPrCount: (count, max) => `Open pull requests: ${count} of ${max} allowed.`,
@@ -51822,6 +51827,30 @@ ${welcomeMessage}` : ""),
 
 // src/checks/types.ts
 var defineCheck = (check2) => check2;
+
+// src/checks/conventional-title.ts
+var defaultTypes = ["feat", "fix", "docs", "test", "refactor", "perf", "build", "ci", "chore", "style", "revert"];
+var typeName = external_exports.string().regex(/^[^\s():!]+$/);
+var conventionalTitle = defineCheck({
+  id: "conventional_title",
+  title: "Conventional title",
+  config: external_exports.strictObject({
+    enabled: external_exports.boolean().default(false),
+    types: external_exports.array(typeName).min(1).default(defaultTypes)
+  }),
+  async run(pr, { types }) {
+    const colon = pr.title.indexOf(":");
+    const prefix = colon < 0 ? "" : pr.title.slice(0, colon);
+    const [, type, scope] = /^([^\s():!]+)(?:\(([^()]+)\))?!?$/.exec(prefix) ?? [];
+    const validPrefix = type && types.includes(type) && scope?.trim() !== "";
+    const subject = (type ? pr.title.slice(colon + 1) : pr.title).trim();
+    if (validPrefix && pr.title[colon + 1] === " " && subject) {
+      return { passed: true, message: messages.conventionalTitleOk() };
+    }
+    const examplePrefix = validPrefix ? prefix : types[0];
+    return { passed: false, message: messages.conventionalTitleInvalid(examplePrefix, subject) };
+  }
+});
 
 // src/checks/duplicate-pr.ts
 var duplicatePr = defineCheck({
@@ -52035,6 +52064,7 @@ var workInProgress = defineCheck({
 // src/checks/index.ts
 var CHECKS = [
   linkedIssue,
+  conventionalTitle,
   signedOff,
   maxOpenPrs,
   sourceBranch,
