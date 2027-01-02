@@ -48,7 +48,7 @@ async function main(): Promise<void> {
   const result = await runFeatures(
     [
       { name: "claims", plan: () => runClaims(event, config, gh) },
-      { name: "checks", plan: () => runChecks(event, config, gh) },
+      { name: "checks", plan: () => runChecks(event, config, gh, configPath) },
       { name: "pr-size", plan: () => runPrSize(event, config, gh) },
       { name: "needs-info", plan: () => runNeedsInfo(event, config, gh) },
       { name: "thanks", plan: () => runThanks(event, config, gh) },
