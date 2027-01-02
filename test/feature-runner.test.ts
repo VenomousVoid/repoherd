@@ -105,6 +105,20 @@ describe("runFeatures", () => {
   });
 
   describe("reportFeatureRun", () => {
+    it("does not write an empty report when no feature has work", async () => {
+      const calls: string[] = [];
+
+      await reportFeatureRun(
+        { lines: [], errors: [] },
+        async (lines) => {
+          calls.push(lines.join("|"));
+        },
+        (message) => calls.push(`failed:${message}`),
+      );
+
+      expect(calls).toEqual([]);
+    });
+
     it("writes all results before marking the workflow failed for every error", async () => {
       const calls: string[] = [];
 

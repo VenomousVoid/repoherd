@@ -19,7 +19,7 @@ export async function reportFeatureRun(
   setFailed: (message: string) => void,
 ): Promise<void> {
   const lines = [...result.lines, ...result.errors.map((error) => `ERROR: ${error}`)];
-  await report(lines);
+  if (lines.length > 0) await report(lines);
   if (result.errors.length > 0) setFailed(result.errors.join("\n"));
 }
 

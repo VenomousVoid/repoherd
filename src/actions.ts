@@ -1,6 +1,4 @@
-import type { Mode } from "./config.js";
-
-/** Everything a feature may ask for. Features return these; only `execute` performs them. */
+/** Everything a feature may ask for. Features return these; only `executeAction` performs them. */
 export type PlannedAction =
   | { type: "comment"; issue: number; body: string }
   /** Edit RepoHerd's earlier comment if `commentId` is set, otherwise post a new one. */
@@ -81,23 +79,4 @@ export async function executeAction(a: PlannedAction, writer: Writer): Promise<v
       }
     }
   }
-}
-
-/**
- * Perform planned actions in order. In shadow mode nothing is written; the plan is reported.
- * Stops at the first failure so a confirmation comment never follows a failed assignment.
- */
-export async function execute(
-  actions: PlannedAction[],
-  mode: Mode,
-  writer: Writer,
-  report: (lines: string[]) => Promise<void>,
-): Promise<void> {
-  if (mode === "off" || actions.length === 0) return;
-  if (mode === "shadow") {
-    await report(actions.map((a) => `would ${describe(a)}`));
-    return;
-  }
-  for (const a of actions) await executeAction(a, writer);
-  await report(actions.map(describe));
 }
