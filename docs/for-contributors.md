@@ -71,6 +71,10 @@ You changed a file that contributors are not allowed to change. Put the files na
 
 The title is too short. Press **Edit** next to it and say what your change does.
 
+### Work in progress (`work_in_progress`)
+
+The title says that the work isn't finished, for example with `WIP` or `do not merge`. Remove that from the title when it's ready for review. Until then, you can change the pull request to a draft.
+
 ## Do I need to ask for another check?
 
 No. RepoHerd updates its existing comment when you push a commit or edit the pull request description.
